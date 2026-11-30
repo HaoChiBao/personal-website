@@ -52,8 +52,8 @@ export const metadata: Metadata = {
     images: [
       {
         url: "/opengraph.png",
-        width: 1024,
-        height: 537,
+        width: 1200,
+        height: 630,
         alt: "James Yang. Building agentic systems people rely on.",
       },
     ],
@@ -62,7 +62,14 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "James Yang",
     description,
-    images: ["/opengraph.png"],
+    images: [
+      {
+        url: "/opengraph.png",
+        width: 1200,
+        height: 630,
+        alt: "James Yang. Building agentic systems people rely on.",
+      },
+    ],
   },
 };
 
