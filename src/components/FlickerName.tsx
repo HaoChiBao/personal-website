@@ -472,6 +472,7 @@ export default function FlickerName({
       className="flicker-name is-ready"
       aria-label={text}
     >
+      <span className="sr-only">{text}</span>
       <span
         className="flicker-name__shell"
         style={shellHeight != null ? { height: shellHeight } : undefined}
@@ -519,6 +520,7 @@ export default function FlickerName({
                       }
                       src={src}
                       alt=""
+                      aria-hidden="true"
                       draggable={false}
                       decoding="async"
                       loading="eager"
