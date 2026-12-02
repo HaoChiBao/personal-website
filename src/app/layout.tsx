@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { IBM_Plex_Mono, IBM_Plex_Sans, IBM_Plex_Serif, Instrument_Serif } from "next/font/google";
+import { resumeContact } from "@/content/profile";
 import "./globals.css";
 
 const plex = IBM_Plex_Sans({
@@ -82,10 +83,7 @@ const personJsonLd = {
   "@type": "Person",
   name: "James Yang",
   url: siteUrl,
-  sameAs: [
-    "https://github.com/HaoChiBao",
-    "https://www.linkedin.com/in/jpyang",
-  ],
+  sameAs: [resumeContact.linkedin, resumeContact.github],
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
