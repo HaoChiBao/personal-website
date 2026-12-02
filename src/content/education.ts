@@ -7,7 +7,7 @@ export const education: EducationEntry[] = [
   {
     id: "uwo",
     school: "University of Western Ontario",
-    degree: "Bachelor of Computer Science",
+    degree: "B.Sc. Computer Science",
     location: "London, ON",
     dates: "September 2022 – Expected April 2027",
     coursework: [

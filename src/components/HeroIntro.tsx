@@ -13,7 +13,7 @@ function graduationLabel(dates: string): string {
 
 function educationLine(entry: EducationEntry): string {
   const grad = graduationLabel(entry.dates);
-  return ["B.Sc. Computer Science", entry.school, grad].filter(Boolean).join(" · ");
+  return [entry.degree, entry.school, grad].filter(Boolean).join(" · ");
 }
 
 type Props = {
