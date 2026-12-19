@@ -1093,12 +1093,13 @@ body:has(.site-footer) .site {
 }
 
 .site-footer__social {
+  position: relative;
   display: grid;
   place-items: center;
   width: 2rem;
   height: 2rem;
   color: var(--ink);
-  opacity: 0.38;
+  opacity: 0.62;
   transition: opacity 0.18s ease;
 }
 
@@ -1116,7 +1117,7 @@ body:has(.site-footer) .site {
   height: 100%;
   height: 100dvh;
   margin: 0;
-  overflow: hidden;
+  overflow: visible;
   pointer-events: none;
   opacity: 0;
   transition: opacity 0.35s ease;
@@ -1162,6 +1163,10 @@ body.is-board-focus .site {
   display: none;
 }
 
+.retro-tv[data-fallback="true"] {
+  opacity: 1;
+}
+
 .retro-tv canvas {
   display: block;
   width: 100%;
@@ -1173,16 +1178,153 @@ body.is-board-focus .site {
   filter: blur(0.45px) saturate(1.06) contrast(0.98);
 }
 
+.retro-tv__control {
+  position: absolute;
+  z-index: 2;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 0;
+  cursor: pointer;
+  appearance: none;
+  pointer-events: none;
+  touch-action: manipulation;
+  opacity: 0;
+}
+
+.retro-tv[data-ready="true"] .retro-tv__control,
+.retro-tv[data-fallback="true"] .retro-tv__control {
+  pointer-events: auto;
+  opacity: 1;
+}
+
+.retro-tv__control:focus {
+  outline: none;
+}
+
+.retro-tv__control:hover,
+.retro-tv__control:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+  box-shadow: inset 0 0 0 3px var(--ink);
+}
+
+.retro-tv[data-fallback="true"] .retro-tv__control {
+  top: auto;
+  left: auto;
+  right: 0;
+  bottom: 8%;
+  width: min(20rem, 34vw);
+  height: auto;
+  aspect-ratio: 1.22;
+}
+
+.retro-tv__set {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 7.5% 6.5% 9%;
+  border-radius: 6% 6% 4.5% 4.5%;
+  background: linear-gradient(180deg, #f4f0ea 0%, #e3dcd1 58%, #d5cec3 100%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.8),
+    inset 0 -10px 16px rgb(92 82 70 / 0.08),
+    0 12px 24px rgb(0 0 0 / 0.12);
+}
+
+.retro-tv__set::before,
+.retro-tv__set::after {
+  content: "";
+  position: absolute;
+  bottom: 3.5%;
+  width: 14%;
+  height: 3.5%;
+  border-radius: 1px;
+  background: #c4bbb0;
+}
+
+.retro-tv__set::before {
+  left: 16%;
+}
+
+.retro-tv__set::after {
+  right: 16%;
+}
+
+.retro-tv__screen {
+  position: relative;
+  display: block;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 3.5%;
+  background: radial-gradient(120% 90% at 50% 42%, #2c2c2c 0%, #0a0a0a 72%);
+  box-shadow:
+    inset 0 0 0 3px #161616,
+    inset 0 0 22px rgb(0 0 0 / 0.7);
+}
+
+.retro-tv__control:hover .retro-tv__screen,
+.retro-tv__control:focus-visible .retro-tv__screen {
+  box-shadow:
+    inset 0 0 0 3px #161616,
+    inset 0 0 22px rgb(255 255 255 / 0.08);
+}
+
+.retro-tv__video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.retro-tv__control[data-on="true"] .retro-tv__video {
+  opacity: 1;
+}
+
 @media (max-width: 52rem) {
   body:has(.fireworks-hint) .site {
-    padding-top: 3.35rem;
+    padding-top: 4.15rem;
+  }
+
+  .entry-list {
+    gap: 0;
+  }
+
+  .entry {
+    align-items: center;
+    min-height: 44px;
+    padding-block: 0;
+  }
+
+  .entry a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin-block: -0.72rem;
   }
 
   .site-footer__socials {
     left: 3.6rem;
     bottom: 1rem;
     flex-direction: row;
-    gap: 0.45rem;
+    gap: 0.75rem;
+  }
+
+  .site-footer__social::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 2.75rem;
+    height: 2.75rem;
+    transform: translate(-50%, -50%);
   }
 
   .retro-tv {
@@ -1218,6 +1360,20 @@ body.is-board-focus .site {
     cursor: pointer;
     touch-action: manipulation;
     filter: saturate(1.06) contrast(0.98);
+  }
+
+  .retro-tv[data-fallback="true"][data-dock="footer"] .retro-tv__control {
+    inset: 0 0 auto 0;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 0.94;
+  }
+
+  .retro-tv[data-fallback="true"]:not([data-dock="footer"]) .retro-tv__control {
+    inset: 6%;
+    width: auto;
+    height: auto;
+    aspect-ratio: auto;
   }
 }
 
@@ -1262,6 +1418,19 @@ body.is-board-focus .site {
   text-underline-offset: 0.12em;
 }
 
+@media (max-width: 52rem) {
+  .fireworks-hint {
+    position: absolute;
+    top: 0.25rem;
+    right: 0.35rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    min-height: 44px;
+    padding: 0 0.65rem;
+  }
+}
+
 .eye-btn {
   position: fixed;
   bottom: 0.9rem;
@@ -1272,7 +1441,7 @@ body.is-board-focus .site {
   width: 2.25rem;
   height: 2.25rem;
   color: var(--ink);
-  opacity: 0.28;
+  opacity: 0.62;
   border-radius: 999px;
   text-shadow: 0 0 12px rgba(0, 0, 0, 0);
   transition:
