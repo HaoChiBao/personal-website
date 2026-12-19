@@ -18,6 +18,13 @@
   initial-value: rgba(255, 255, 255, 0.42);
 }
 
+/* Computed on body so 3.6em matches the width probe, not the heading's em. */
+@property --flick-slot {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
 :root {
   --bg: #fff;
   --ink: #111;
@@ -55,6 +62,7 @@ body {
   --ink: #111;
   --muted: #555;
   --glass-fill: rgba(255, 255, 255, 0.42);
+  --flick-slot: var(--flick-size);
   color: var(--ink);
   font-family: var(--font);
   font-size: 14px;
@@ -374,6 +382,7 @@ body:has(.site-footer) .site {
 .flicker-name__slot {
   position: relative;
   display: inline-block;
+  width: var(--flick-slot);
   height: var(--flick-size);
   vertical-align: bottom;
   --flick-rot: -18deg;
