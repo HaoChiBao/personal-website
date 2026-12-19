@@ -6,6 +6,7 @@ import {
   firstVariantUrls,
   type LetterVariantMap,
 } from "@/lib/letter-urls";
+import { useLoaderReady } from "@/components/useLoaderReady";
 
 type Props = {
   text: string;
@@ -33,8 +34,6 @@ type Slot = {
   width: number | null;
 };
 
-/** Keep roughly in sync with CSS transition on `.flicker-name__glyph`. */
-const SWAP_MS = 520;
 /** Give up on a single glyph so a hung request cannot stall the name. */
 const PRELOAD_TIMEOUT_MS = 6000;
 /** Parallel downloads after the first visible wave. */
@@ -279,7 +278,7 @@ export default function FlickerName({
   const [fitScale, setFitScale] = useState(1);
   const [shellHeight, setShellHeight] = useState<number | null>(null);
   const reduceMotion = useRef(false);
-  const busy = useRef(false);
+  const interacted = useRef(false);
   const timers = useRef<number[]>([]);
   const widthsRef = useRef<Map<string, number>>(new Map());
   const heightPxRef = useRef(50);
@@ -287,6 +286,7 @@ export default function FlickerName({
   const hostRef = useRef<HTMLHeadingElement>(null);
   const hitRef = useRef<HTMLButtonElement>(null);
   const rowRef = useRef<HTMLSpanElement>(null);
+  const loaderReady = useLoaderReady();
 
   function clearTimers() {
     for (const id of timers.current) window.clearTimeout(id);
@@ -315,40 +315,28 @@ export default function FlickerName({
     );
   }
 
-  useEffect(() => {
-    let alive = true;
-
+  // Widths come from the visible glyphs themselves. Cached images are often
+  // already complete, so the load event never fires and a skipped intro
+  // (reduced motion) would otherwise leave every slot at 0px.
+  useLayoutEffect(() => {
     reduceMotion.current = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches;
     heightPxRef.current = readFlickHeightPx();
-    restQueued.current = false;
 
-    if (!reduceMotion.current) {
-      busy.current = true;
-      const started = performance.now();
-      const indices = Array.from(text, (char, i) =>
-        char !== " " && (variants[char.toLowerCase()]?.length ?? 0) >= 2
-          ? i
-          : -1,
-      ).filter((i) => i >= 0);
-
-      for (const idx of indices) {
-        const run = () => {
-          if (!alive) return;
-          setSlots((prev) => swapSlotAt(prev, idx, widthsRef.current));
-          if (performance.now() - started < durationMs) {
-            const nextIn = tickMs * (0.45 + Math.random() * 1.1);
-            later(nextIn, run);
-          }
-        };
-        later(Math.random() * tickMs * 1.2, run);
-      }
-
-      later(durationMs + tickMs + SWAP_MS, () => {
-        if (alive) busy.current = false;
-      });
+    const root = hostRef.current;
+    if (!root) return;
+    for (const img of root.querySelectorAll("img")) {
+      if (!img.complete || img.naturalWidth <= 0) continue;
+      const src = img.getAttribute("src");
+      if (src) rememberWidth(src, img);
     }
+  }, [text, variants]);
+
+  useEffect(() => {
+    let alive = true;
+    heightPxRef.current = readFlickHeightPx();
+    restQueued.current = false;
 
     // Extra styles wait until the first glyphs are on screen and the
     // main thread is idle so they do not contend for the first 48KB.
@@ -383,15 +371,44 @@ export default function FlickerName({
 
     return () => {
       alive = false;
-      busy.current = false;
-      clearTimers();
       if (typeof window.cancelIdleCallback === "function") {
         window.cancelIdleCallback(idleId);
       } else {
         window.clearTimeout(idleId);
       }
     };
-  }, [text, variants, durationMs, tickMs]);
+  }, [text, variants]);
+
+  useEffect(() => {
+    if (!loaderReady || reduceMotion.current || interacted.current) return;
+
+    let alive = true;
+    const started = performance.now();
+    const indices = Array.from(text, (char, i) =>
+      char !== " " && (variants[char.toLowerCase()]?.length ?? 0) >= 2
+        ? i
+        : -1,
+    ).filter((i) => i >= 0);
+
+    clearTimers();
+    for (const idx of indices) {
+      const run = () => {
+        if (!alive || interacted.current) return;
+        setSlots((prev) => swapSlotAt(prev, idx, widthsRef.current));
+        if (!interacted.current && performance.now() - started < durationMs) {
+          later(tickMs * (0.45 + Math.random() * 1.1), run);
+        }
+      };
+      later(Math.random() * tickMs * 1.2, run);
+    }
+
+    return () => {
+      alive = false;
+      if (!interacted.current) clearTimers();
+    };
+  }, [loaderReady, text, variants, durationMs, tickMs]);
+
+  useEffect(() => () => clearTimers(), []);
 
   // Scale the name down whenever it would overflow the available width.
   useLayoutEffect(() => {
@@ -447,22 +464,16 @@ export default function FlickerName({
 
   function swapOnce() {
     queueRemainingVariants();
-    if (reduceMotion.current || busy.current) return;
-    busy.current = true;
+    if (reduceMotion.current) return;
+    interacted.current = true;
+    clearTimers();
 
     const order = shuffled(letterIndices(slots));
-    let maxDelay = 0;
-
     order.forEach((idx, rank) => {
       const delay = rank * (35 + Math.random() * 55) + Math.random() * 160;
-      maxDelay = Math.max(maxDelay, delay);
       later(delay, () => {
         setSlots((cur) => swapSlotAt(cur, idx, widthsRef.current));
       });
-    });
-
-    later(maxDelay + SWAP_MS + 80, () => {
-      busy.current = false;
     });
   }
 
