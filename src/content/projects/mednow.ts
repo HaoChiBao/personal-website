@@ -9,7 +9,7 @@ const mednow: ProjectEntry = {
   dates: "2023",
   section: "hackathons",
   hackathon: { event: "MapleHacks", year: 2023, placement: "Best Health Hack" },
-  labels: ["hackathon", "award", "health"],
+  labels: ["hackathon", "award", "featured", "health"],
   stack: [
       "Agora",
       "React",
