@@ -26,7 +26,7 @@ export const STICKY_FONTS = [
   {
     id: "mono",
     label: "Mono",
-    family: "var(--font-plex-mono), ui-monospace, monospace",
+    family: "ui-monospace, monospace",
   },
 ] as const;
 
