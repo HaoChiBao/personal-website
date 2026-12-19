@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 /** Hold the last frame before the overlay dissolves. */
 const HOLD_LAST_MS = 400;
@@ -12,6 +12,50 @@ const PLAY_WATCHDOG_MS = 2000;
 const MAX_WAIT_MS = 8000;
 
 type Phase = "playing" | "holding" | "dissolving" | "done";
+type LoaderSeen = "done" | "skipped";
+
+const LOADER_SEEN_KEY = "loader-seen";
+
+/**
+ * Parser-blocking. Hides the overlay before first paint on a repeat visit
+ * without changing the SSR tree (sessionStorage is not available on the server).
+ */
+const LOADER_BYPASS_SCRIPT = `(function(){try{var v=sessionStorage.getItem(${JSON.stringify(LOADER_SEEN_KEY)});if(v!=="done"&&v!=="skipped")return;var d=document;if(d.querySelector("style[data-loader-bypass]"))return;var s=d.createElement("style");s.setAttribute("data-loader-bypass","");s.textContent=".loading-screen{display:none!important}";(d.head||d.documentElement).appendChild(s);}catch(e){}})();`;
+
+function readLoaderSeen(): LoaderSeen | null {
+  try {
+    const value = sessionStorage.getItem(LOADER_SEEN_KEY);
+    if (value === "done" || value === "skipped") return value;
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
+function persistLoaderSeen(state: LoaderSeen) {
+  try {
+    sessionStorage.setItem(LOADER_SEEN_KEY, state);
+  } catch {
+    /* ignore */
+  }
+}
+
+function subscribeLoaderSeen() {
+  return () => {};
+}
+
+function getServerLoaderSeen(): LoaderSeen | null {
+  return null;
+}
+
+// Frozen at the first client read so persisting during this visit does not
+// abort the dissolve that is still on screen.
+let seenAtLoad: LoaderSeen | null | undefined;
+
+function getLoaderSeenSnapshot(): LoaderSeen | null {
+  if (seenAtLoad === undefined) seenAtLoad = readLoaderSeen();
+  return seenAtLoad;
+}
 
 function pickLoaderSrc(): string {
   // Always MP4: VP9 alpha WebM is often composited onto a black video
@@ -41,8 +85,20 @@ export default function LoadingScreen() {
   const [phase, setPhase] = useState<Phase>("playing");
   const [src, setSrc] = useState<string | null>(null);
   const [showVideo, setShowVideo] = useState(false);
+  const seen = useSyncExternalStore(
+    subscribeLoaderSeen,
+    getLoaderSeenSnapshot,
+    getServerLoaderSeen,
+  );
 
   useEffect(() => {
+    if (getLoaderSeenSnapshot()) {
+      finishedRef.current = true;
+      return;
+    }
+
+    document.querySelector("style[data-loader-bypass]")?.remove();
+
     const reduceMotion = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches;
@@ -58,6 +114,8 @@ export default function LoadingScreen() {
     );
 
     if (reduceMotion || saveData || finishedRef.current) {
+      finishedRef.current = true;
+      persistLoaderSeen("done");
       setPhase("holding");
       const t = window.setTimeout(() => setPhase("dissolving"), 200);
       const t2 = window.setTimeout(() => setPhase("done"), 200 + DISSOLVE_MS);
@@ -108,6 +166,7 @@ export default function LoadingScreen() {
     const finish = () => {
       if (finishedRef.current || removed) return;
       finishedRef.current = true;
+      persistLoaderSeen("done");
 
       try {
         video.pause();
@@ -185,6 +244,7 @@ export default function LoadingScreen() {
   const skip = () => {
     if (phase === "dissolving" || phase === "done") return;
     finishedRef.current = true;
+    persistLoaderSeen("skipped");
 
     const video = videoRef.current;
     if (video) {
@@ -199,9 +259,11 @@ export default function LoadingScreen() {
     window.setTimeout(() => setPhase("done"), DISSOLVE_MS);
   };
 
-  if (phase === "done") return null;
+  if (seen || phase === "done") return null;
 
   return (
+    <>
+    <script dangerouslySetInnerHTML={{ __html: LOADER_BYPASS_SCRIPT }} />
     <div
       className="loading-screen"
       data-phase={phase}
@@ -270,5 +332,6 @@ export default function LoadingScreen() {
         ) : null}
       </div>
     </div>
+    </>
   );
 }
