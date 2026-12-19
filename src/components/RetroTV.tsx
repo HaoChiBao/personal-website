@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Mesh, MeshStandardMaterial, Object3D } from "three";
 import {
   BOARD_BEHIND,
@@ -104,15 +104,22 @@ function isInteractiveTarget(event: Event) {
 }
 
 function shouldSkip3D() {
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    return true;
-  }
   const connection = (
     navigator as Navigator & {
       connection?: { saveData?: boolean };
     }
   ).connection;
   return Boolean(connection?.saveData);
+}
+
+function subscribeReducedMotion(onChange: () => void) {
+  const query = window.matchMedia("(prefers-reduced-motion: reduce)");
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
+function reducedMotionSnapshot() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 function remapUVs(mesh: Mesh) {
@@ -173,14 +180,22 @@ export default function RetroTV({
   docked?: boolean;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
+  const controlRef = useRef<HTMLButtonElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const toggleRef = useRef<(() => void) | null>(null);
   const playingRef = useRef(false);
   const [ready, setReady] = useState(false);
   const [on, setOn] = useState(false);
+  const fallback = useSyncExternalStore(
+    subscribeReducedMotion,
+    reducedMotionSnapshot,
+    () => false,
+  );
   const [boardFocused, setBoardFocused] = useState(false);
 
   useEffect(() => {
     const host = hostRef.current;
-    if (!host) return;
+    if (!host || fallback) return;
     const slot = () => viewSlot(host, scale, docked);
     let disposed = false;
     let renderer: import("three").WebGLRenderer | undefined;
@@ -980,6 +995,41 @@ void main() {`,
         paint();
       };
 
+      toggleRef.current = () => {
+        if (playingRef.current) turnOff();
+        else void turnOn();
+      };
+
+      const placeControl = () => {
+        const btn = controlRef.current;
+        if (!btn || !renderer) return;
+        const rect = host.getBoundingClientRect();
+        if (rect.width < 1 || rect.height < 1) return;
+        const box = new THREE.Box3().setFromObject(model);
+        let minX = Infinity;
+        let minY = Infinity;
+        let maxX = -Infinity;
+        let maxY = -Infinity;
+        for (const corner of boxCorners(box, THREE)) {
+          ndc.copy(corner).project(camera);
+          if (!Number.isFinite(ndc.x) || !Number.isFinite(ndc.y)) continue;
+          minX = Math.min(minX, (ndc.x * 0.5 + 0.5) * rect.width);
+          maxX = Math.max(maxX, (ndc.x * 0.5 + 0.5) * rect.width);
+          minY = Math.min(minY, (-ndc.y * 0.5 + 0.5) * rect.height);
+          maxY = Math.max(maxY, (-ndc.y * 0.5 + 0.5) * rect.height);
+        }
+        if (!Number.isFinite(minX) || maxX <= minX || maxY <= minY) return;
+        const pad = 6;
+        const left = Math.max(0, minX - pad);
+        const top = Math.max(0, minY - pad);
+        btn.style.left = `${left}px`;
+        btn.style.top = `${top}px`;
+        btn.style.right = "auto";
+        btn.style.bottom = "auto";
+        btn.style.width = `${Math.min(rect.width - left, maxX - minX + pad * 2)}px`;
+        btn.style.height = `${Math.min(rect.height - top, maxY - minY + pad * 2)}px`;
+      };
+
       let boardFocus = false;
       let focusReady = false;
       let pendingFocus = false;
@@ -1407,6 +1457,7 @@ void main() {`,
         renderer.setPixelRatio(canvasPixelRatio(compactNow));
         renderer.setSize(nextW, nextH, false);
         paint();
+        placeControl();
       };
 
       compactQuery = window.matchMedia(COMPACT_QUERY);
@@ -1415,6 +1466,7 @@ void main() {`,
       ro = new ResizeObserver(resize);
       ro.observe(host);
       paint();
+      placeControl();
       setReady(true);
     };
 
@@ -1459,6 +1511,7 @@ void main() {`,
       document.body.classList.remove("is-board-focus");
       host.removeAttribute("data-board-focus");
       document.body.style.cursor = "";
+      toggleRef.current = null;
       envMap?.dispose();
       drawTex?.dispose();
       grain?.dispose();
@@ -1467,23 +1520,75 @@ void main() {`,
         renderer.domElement.remove();
       }
     };
-  }, [scale, showDesk, docked]);
+  }, [scale, showDesk, docked, fallback]);
+
+  const interactive = ready || fallback;
+  const label =
+    SHOW_WHITEBOARD && boardFocused
+      ? "Whiteboard focused. Draw on the board. Click outside or press Escape to return. Double-click the board to erase."
+      : on
+        ? "Television playing. Activate to turn it off."
+        : "Television is off. Activate to play.";
+
+  function onControlClick() {
+    if (fallback) {
+      const clip = videoRef.current;
+      if (!clip) return;
+      if (!clip.paused) {
+        clip.pause();
+        setOn(false);
+        return;
+      }
+      if (!clip.getAttribute("src")) clip.src = VIDEO_URL;
+      const play = async () => {
+        try {
+          clip.muted = false;
+          await clip.play();
+        } catch {
+          clip.muted = true;
+          await clip.play();
+        }
+        setOn(true);
+      };
+      void play().catch(() => setOn(false));
+      return;
+    }
+    toggleRef.current?.();
+  }
 
   return (
     <div
       ref={hostRef}
       className="retro-tv"
       data-ready={ready ? "true" : "false"}
+      data-fallback={fallback ? "true" : undefined}
       data-scale={scale === 1 ? undefined : String(scale)}
       data-dock={docked ? "footer" : undefined}
     >
-      <span className="sr-only">
-        {SHOW_WHITEBOARD && boardFocused
-          ? "Whiteboard focused. Draw on the board. Click outside or press Escape to return. Double-click the board to erase."
-          : on
-            ? "Television playing. Click the TV to turn it off."
-            : "Television is off. Click the TV to play."}
-      </span>
+      <button
+        ref={controlRef}
+        type="button"
+        className="retro-tv__control"
+        data-on={on ? "true" : "false"}
+        aria-pressed={on}
+        aria-label={label}
+        tabIndex={interactive ? 0 : -1}
+        onClick={onControlClick}
+      >
+        {fallback ? (
+          <span className="retro-tv__set" aria-hidden="true">
+            <span className="retro-tv__screen">
+              <video
+                ref={videoRef}
+                className="retro-tv__video"
+                playsInline
+                loop
+                preload="none"
+              />
+            </span>
+          </span>
+        ) : null}
+      </button>
     </div>
   );
 }
