@@ -450,34 +450,6 @@ body:has(.site-footer) .site {
   color: var(--muted);
 }
 
-.hero__intro {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  width: min(30rem, 100%);
-  margin: 0 auto var(--space-4);
-}
-
-.hero__headline {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.85rem;
-  line-height: 1.4;
-}
-
-.hero__bio {
-  margin: 0;
-  font-size: 0.9rem;
-  line-height: 1.55;
-}
-
-.hero__edu {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.75rem;
-  line-height: 1.4;
-}
-
 .hero__links {
   margin: 0 auto;
   width: fit-content;
