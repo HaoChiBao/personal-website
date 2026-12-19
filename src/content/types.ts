@@ -11,8 +11,6 @@ export type ContentLink = {
 
 export type Profile = {
   name: string;
-  headline: string;
-  bio: string;
   location: string;
   email: string;
   phone?: string;
@@ -20,15 +18,6 @@ export type Profile = {
   links: ContentLink[];
   /** Optional honor shown under the name, e.g. MLH Top 50 */
   honor?: { label: string; projectId: string };
-};
-
-export type EducationEntry = {
-  id: string;
-  school: string;
-  degree: string;
-  location: string;
-  dates: string;
-  coursework?: string[];
 };
 
 export type SkillGroup = {
@@ -118,12 +107,4 @@ export type ProjectEntry = {
   };
   /** Optional structured case study; page falls back to summary/story/etc. */
   caseStudy?: CaseStudy;
-};
-
-export type AwardEntry = {
-  id: string;
-  title: string;
-  detail?: string;
-  labels: LabelId[];
-  projectId?: string;
 };

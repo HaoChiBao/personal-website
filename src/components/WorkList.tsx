@@ -26,7 +26,7 @@ export default function WorkList({ work, siteRoot = "" }: Props) {
                 job.org
               )}
             </span>
-            <span className="entry__meta">{job.role}</span>
+            <span className="entry__meta">{job.dates}</span>
           </li>
         );
       })}

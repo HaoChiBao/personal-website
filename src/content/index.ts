@@ -1,6 +1,5 @@
 /**
- * Content API — single import surface for profile, work, projects, awards,
- * education, and skills.
+ * Content API — single import surface for profile, work, projects, and skills.
  *
  * Sections: work | opensource | projects | hackathons
  *
@@ -15,11 +14,9 @@ export { SECTIONS, getSection } from "./sections";
 export type { ProjectSection, SectionId } from "./sections";
 
 export type {
-  AwardEntry,
   CaseBlock,
   CaseStudy,
   ContentLink,
-  EducationEntry,
   HackathonInfo,
   Profile,
   ProjectEntry,
@@ -34,8 +31,6 @@ export function caseHref(id: string, siteRoot = ""): string {
 
 export { profile, resumeContact } from "./profile";
 export { work } from "./work";
-export { awards } from "./awards";
-export { education } from "./education";
 export { skills } from "./skills";
 
 export {
@@ -53,7 +48,6 @@ export type { ListProjectsOptions } from "./projects";
 
 import type { LabelId } from "./labels";
 import { work } from "./work";
-import { awards } from "./awards";
 import type { WorkEntry } from "./types";
 
 export function listWork(options: { labels?: LabelId[]; anyLabels?: LabelId[] } = {}): WorkEntry[] {
@@ -67,13 +61,4 @@ export function listWork(options: { labels?: LabelId[]; anyLabels?: LabelId[] } 
 
 export function getWork(id: string): WorkEntry | undefined {
   return work.find((w) => w.id === id);
-}
-
-export function listAwards(options: { labels?: LabelId[]; anyLabels?: LabelId[] } = {}) {
-  const { labels, anyLabels } = options;
-  return awards.filter((a) => {
-    if (labels?.length && !labels.every((l) => a.labels.includes(l))) return false;
-    if (anyLabels?.length && !anyLabels.some((l) => a.labels.includes(l))) return false;
-    return true;
-  });
 }
