@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
-import { IBM_Plex_Mono, IBM_Plex_Sans, IBM_Plex_Serif, Instrument_Serif } from "next/font/google";
+import { IBM_Plex_Sans, IBM_Plex_Serif, Instrument_Serif } from "next/font/google";
 import { resumeContact } from "@/content/profile";
 import "./globals.css";
 
@@ -17,13 +17,6 @@ const plexSerif = IBM_Plex_Serif({
   style: ["normal", "italic"],
   display: "swap",
   variable: "--font-plex-serif",
-});
-
-const plexMono = IBM_Plex_Mono({
-  subsets: ["latin"],
-  weight: ["400"],
-  display: "swap",
-  variable: "--font-plex-mono",
 });
 
 const fireworksFace = Instrument_Serif({
@@ -90,7 +83,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html
       lang="en"
-      className={`${plex.variable} ${plexSerif.variable} ${plexMono.variable} ${fireworksFace.variable}`}
+      className={`${plex.variable} ${plexSerif.variable} ${fireworksFace.variable}`}
     >
       <body style={{ fontFamily: "var(--font-plex), var(--font)" }}>
         <script

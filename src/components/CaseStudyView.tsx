@@ -189,6 +189,7 @@ export default function CaseStudyView({ project, homeHref = "/" }: Props) {
               alt=""
               width={40}
               height={40}
+              fetchPriority="low"
             />
           ) : null}
           <h1 className="case__title">{title}</h1>
