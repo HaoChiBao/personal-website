@@ -48,6 +48,16 @@ const TRANSLATE_MS = 780;
 const DISSOLVE_MS = 350;
 /** Hard cap so a stalled network cannot pin the overlay forever. */
 const MAX_WAIT_MS = 7000;
+/** Responsive width bounds (px) for the centered loading wordmark. */
+const LOADER_MIN_WIDTH_PX = 300;
+const LOADER_MAX_WIDTH_PX = 680;
+/** Min/max size multipliers relative to the header wordmark width. */
+const LOADER_MIN_HEADER_SCALE = 1.08;
+const LOADER_MAX_HEADER_SCALE = 1.7;
+/** Preferred fraction of viewport width before min/max clamping. */
+const LOADER_VIEWPORT_RATIO = 0.68;
+/** Minimum horizontal breathing room on each side of the viewport (px). */
+const LOADER_SIDE_GUTTER_PX = 14;
 
 type Phase = "playing" | "holding" | "moving" | "dissolving" | "done";
 type LoaderSeen = "done" | "skipped";
@@ -184,8 +194,8 @@ export default function LoadingScreen({ text, variants }: Props) {
     [clearTimers],
   );
 
-  // Keep the centered loader wordmark scaled identically to the hero header,
-  // but freeze fitScale once the upward glide begins so the FLIP measurement stays exact.
+  // Scale the centered loading wordmark larger than the header with explicit
+  // min/max bounds, and freeze fitScale once the upward glide begins so FLIP stays exact.
   useLayoutEffect(() => {
     if (seen || phase === "done" || phase === "moving") return;
     const row = rowRef.current;
@@ -194,19 +204,35 @@ export default function LoadingScreen({ text, variants }: Props) {
     const measure = () => {
       if (phaseRef.current === "moving" || phaseRef.current === "done") return;
       const naturalW = row.scrollWidth;
+      if (naturalW <= 0) return;
+
+      const viewportW = window.innerWidth;
       const hero = document.querySelector(".hero");
       const rem =
         parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-      const fallbackAvailable =
-        Math.min(28 * rem, window.innerWidth) - 2.5 * rem;
-      const available =
+      const fallbackAvailable = Math.min(28 * rem, viewportW) - 2.5 * rem;
+      const heroAvailable =
         hero instanceof HTMLElement && hero.clientWidth > 0
           ? hero.clientWidth
           : fallbackAvailable;
-      const next =
-        naturalW > 0 && available > 0
-          ? Math.min(1, (available - 2) / naturalW)
-          : 1;
+      const headerWidth = Math.max(0, heroAvailable - 2);
+
+      const minWidth = Math.max(
+        LOADER_MIN_WIDTH_PX,
+        headerWidth * LOADER_MIN_HEADER_SCALE,
+      );
+      const maxWidth = Math.min(
+        LOADER_MAX_WIDTH_PX,
+        headerWidth * LOADER_MAX_HEADER_SCALE,
+      );
+      const maxFitWidth = Math.max(0, viewportW - LOADER_SIDE_GUTTER_PX * 2);
+      const desiredWidth = Math.min(
+        maxWidth,
+        Math.max(minWidth, viewportW * LOADER_VIEWPORT_RATIO),
+      );
+      const targetWidth = Math.min(desiredWidth, maxFitWidth);
+      const next = targetWidth > 0 ? targetWidth / naturalW : 1;
+
       setFitScale((prev) => (Math.abs(prev - next) < 0.0001 ? prev : next));
     };
 
@@ -310,10 +336,19 @@ export default function LoadingScreen({ text, variants }: Props) {
           parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
         const compact = window.matchMedia("(max-width: 52rem)").matches;
         const defaultHeaderTop = (compact ? 4.15 : 2.5) * rem;
+        const defaultHeaderWidth =
+          Math.min(28 * rem, window.innerWidth) - 2.5 * rem - 2;
+        const fallbackScale =
+          fromRect.width > 0
+            ? Math.min(1, defaultHeaderWidth / fromRect.width)
+            : 1;
+        const finalHeight = fromRect.height * fallbackScale;
+        const fromCy = fromRect.top + fromRect.height / 2;
+        const toCy = defaultHeaderTop + finalHeight / 2;
         target = {
           dx: 0,
-          dy: defaultHeaderTop - fromRect.top,
-          scale: 1,
+          dy: toCy - fromCy,
+          scale: fallbackScale,
           hasTarget: false,
         };
       }
@@ -516,7 +551,7 @@ export default function LoadingScreen({ text, variants }: Props) {
               <div
                 className="loading-screen__scaler"
                 style={
-                  fitScale < 1
+                  Math.abs(fitScale - 1) > 0.0001
                     ? ({ transform: `scale(${fitScale})` } as CSSProperties)
                     : undefined
                 }

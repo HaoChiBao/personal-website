@@ -771,7 +771,7 @@ html[data-loader-handoff="true"] .hero .flicker-name {
 .loading-screen__skip {
   position: fixed;
   left: 50%;
-  top: calc(50% + 3.5rem);
+  top: calc(50% + clamp(4.25rem, 7.5vh, 5.25rem));
   transform: translateX(-50%);
   margin: 0;
   padding: 0;
