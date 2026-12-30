@@ -19,7 +19,6 @@ import {
   preloadPool,
   publishLoaderHandoff,
   readFlickHeightPx,
-  shuffled,
   swapSlotAt,
   type FlickerSlot,
 } from "@/lib/letter-flicker";
@@ -36,10 +35,19 @@ type Props = {
 
 /** Max wait for the initial wave of 1 glyph per letter before revealing. */
 const FIRST_WAVE_CAP_MS = 900;
-/** Delay after entrance wave starts before transformation wave 1 begins. */
-const WAVE_1_START_MS = 460;
-/** Delay after entrance wave starts before transformation wave 2 begins. */
-const WAVE_2_START_MS = 1080;
+/** Left-to-right stagger between letters appearing on entrance (ms). */
+const ENTRANCE_STEP_MS = 45;
+/** When the first letter starts its continuous transformation cascade (ms). */
+const CASCADE_START_MS = 380;
+/** Delay before each next letter joins the continuous cascade (ms). */
+const CASCADE_STEP_MS = 180;
+/** Base cutoff when the first letter finishes swapping (~1.5x total duration). */
+const CASCADE_END_MS = 3000;
+/** Gentle left-to-right ripple as letters finish swapping (ms per letter). */
+const SETTLE_STEP_MS = 30;
+/** Per-letter continuous swap cadence (ms). */
+const SWAP_INTERVAL_MIN_MS = 320;
+const SWAP_INTERVAL_SPREAD_MS = 100;
 /** Let the last glyph transition settle before lifting off to the header. */
 const HOLD_SETTLED_MS = 640;
 /** Upward glide duration (keep in sync with globals.css). */
@@ -47,7 +55,7 @@ const TRANSLATE_MS = 780;
 /** Fallback dissolve duration for skip / reduced-motion / timeout. */
 const DISSOLVE_MS = 350;
 /** Hard cap so a stalled network cannot pin the overlay forever. */
-const MAX_WAIT_MS = 7000;
+const MAX_WAIT_MS = 9500;
 /** Responsive width bounds (px) for the centered loading wordmark. */
 const LOADER_MIN_WIDTH_PX = 300;
 const LOADER_MAX_WIDTH_PX = 680;
@@ -390,14 +398,21 @@ export default function LoadingScreen({ text, variants }: Props) {
         }
       });
 
-      // Kick off first visible wave and extra transformation variants in parallel.
+      // Kick off first visible wave, an immediate extra pair per letter, and the rest.
       const firstPromise = preloadPool(
         firstUrls,
         heightPxRef.current,
         8,
         onGlyphLoaded,
       );
-      const extraUrls = extraVariantUrls(text, variants, firstUrls, 3);
+      const firstExtraUrls = extraVariantUrls(text, variants, firstUrls, 2);
+      const restExtraUrls = extraVariantUrls(
+        text,
+        variants,
+        [...firstUrls, ...firstExtraUrls],
+        10,
+      );
+      const extraUrls = [...firstExtraUrls, ...restExtraUrls];
       if (extraUrls.length) {
         void preloadPool(extraUrls, heightPxRef.current, 6, onGlyphLoaded);
       }
@@ -417,10 +432,9 @@ export default function LoadingScreen({ text, variants }: Props) {
         char !== " " ? i : -1,
       ).filter((i) => i >= 0);
 
-      // Entrance wave: letters tilt & scale into the center of the screen.
-      const entranceOrder = shuffled(nonSpaceIndices);
-      entranceOrder.forEach((idx, rank) => {
-        const delay = rank * 32 + Math.random() * 28;
+      // Entrance cascade: letters appear left-to-right from first to last.
+      nonSpaceIndices.forEach((idx, rank) => {
+        const delay = rank * ENTRANCE_STEP_MS;
         schedule(delay, () => {
           if (cancelled || finishedRef.current) return;
           updateSlots((prev) =>
@@ -431,7 +445,7 @@ export default function LoadingScreen({ text, variants }: Props) {
                 ...slot,
                 active: 0,
                 rot: pickRot(slot.rot),
-                dur: pickDur(0.36, 0.16),
+                dur: pickDur(0.36, 0.14),
                 width: widthsRef.current.get(src) ?? slot.width,
               };
             }),
@@ -439,22 +453,25 @@ export default function LoadingScreen({ text, variants }: Props) {
         });
       });
 
-      // Transformation waves: hover-style staggered swaps across letter variants.
-      let lastSwapAt = WAVE_2_START_MS;
-      for (const waveStart of [WAVE_1_START_MS, WAVE_2_START_MS]) {
-        const order = shuffled(nonSpaceIndices);
-        order.forEach((idx, rank) => {
-          const delay =
-            waveStart + rank * (30 + Math.random() * 34) + Math.random() * 75;
-          if (delay > lastSwapAt) lastSwapAt = delay;
-          schedule(delay, () => {
+      // Cascading continuous transformations: start from letter 0, then 1, 2, ...
+      // Once a letter joins the cascade, it keeps changing until its settle cutoff.
+      let lastSwapAt = CASCADE_START_MS;
+      nonSpaceIndices.forEach((idx, rank) => {
+        const startAt = CASCADE_START_MS + rank * CASCADE_STEP_MS;
+        const stopAt = CASCADE_END_MS + rank * SETTLE_STEP_MS;
+        let t = startAt;
+        while (t <= stopAt) {
+          const swapAt = t;
+          if (swapAt > lastSwapAt) lastSwapAt = swapAt;
+          schedule(swapAt, () => {
             if (cancelled || finishedRef.current) return;
             updateSlots((prev) =>
-              swapSlotAt(prev, idx, widthsRef.current, [0.36, 0.18]),
+              swapSlotAt(prev, idx, widthsRef.current, [0.34, 0.16]),
             );
           });
-        });
-      }
+          t += SWAP_INTERVAL_MIN_MS + Math.random() * SWAP_INTERVAL_SPREAD_MS;
+        }
+      });
 
       // Publish settled glyphs right after the final swap fires so the real
       // header adopts the exact same glyphs and layout while the last letter settles.
