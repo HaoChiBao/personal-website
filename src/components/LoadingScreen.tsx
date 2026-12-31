@@ -36,26 +36,26 @@ type Props = {
 /** Max wait for the initial wave of 1 glyph per letter before revealing. */
 const FIRST_WAVE_CAP_MS = 900;
 /** Left-to-right stagger between letters appearing on entrance (ms). */
-const ENTRANCE_STEP_MS = 45;
+const ENTRANCE_STEP_MS = 30;
 /** When the first letter starts its continuous transformation cascade (ms). */
-const CASCADE_START_MS = 380;
+const CASCADE_START_MS = 250;
 /** Delay before each next letter joins the continuous cascade (ms). */
-const CASCADE_STEP_MS = 180;
-/** Base cutoff when the first letter finishes swapping (~1.5x total duration). */
-const CASCADE_END_MS = 3000;
+const CASCADE_STEP_MS = 115;
+/** Base cutoff when the first letter finishes swapping. */
+const CASCADE_END_MS = 1750;
 /** Gentle left-to-right ripple as letters finish swapping (ms per letter). */
-const SETTLE_STEP_MS = 30;
+const SETTLE_STEP_MS = 20;
 /** Per-letter continuous swap cadence (ms). */
-const SWAP_INTERVAL_MIN_MS = 320;
-const SWAP_INTERVAL_SPREAD_MS = 100;
+const SWAP_INTERVAL_MIN_MS = 230;
+const SWAP_INTERVAL_SPREAD_MS = 70;
 /** Let the last glyph transition settle before lifting off to the header. */
-const HOLD_SETTLED_MS = 640;
+const HOLD_SETTLED_MS = 480;
 /** Upward glide duration (keep in sync with globals.css). */
-const TRANSLATE_MS = 780;
+const TRANSLATE_MS = 640;
 /** Fallback dissolve duration for skip / reduced-motion / timeout. */
 const DISSOLVE_MS = 350;
 /** Hard cap so a stalled network cannot pin the overlay forever. */
-const MAX_WAIT_MS = 9500;
+const MAX_WAIT_MS = 7000;
 /** Responsive width bounds (px) for the centered loading wordmark. */
 const LOADER_MIN_WIDTH_PX = 300;
 const LOADER_MAX_WIDTH_PX = 680;
@@ -445,7 +445,7 @@ export default function LoadingScreen({ text, variants }: Props) {
                 ...slot,
                 active: 0,
                 rot: pickRot(slot.rot),
-                dur: pickDur(0.36, 0.14),
+                dur: pickDur(0.28, 0.12),
                 width: widthsRef.current.get(src) ?? slot.width,
               };
             }),
@@ -466,7 +466,7 @@ export default function LoadingScreen({ text, variants }: Props) {
           schedule(swapAt, () => {
             if (cancelled || finishedRef.current) return;
             updateSlots((prev) =>
-              swapSlotAt(prev, idx, widthsRef.current, [0.34, 0.16]),
+              swapSlotAt(prev, idx, widthsRef.current, [0.28, 0.14]),
             );
           });
           t += SWAP_INTERVAL_MIN_MS + Math.random() * SWAP_INTERVAL_SPREAD_MS;

@@ -719,7 +719,7 @@ html[data-loader-handoff="true"] .hero .flicker-name {
   inset: 0;
   background: #fff;
   opacity: 1;
-  transition: opacity 0.52s ease 0.16s;
+  transition: opacity 0.44s ease 0.12s;
 }
 
 .loading-screen[data-phase="moving"] .loading-screen__backdrop {
@@ -743,8 +743,8 @@ html[data-loader-handoff="true"] .hero .flicker-name {
   will-change: transform, opacity;
   opacity: 1;
   transition:
-    transform 0.78s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.26s ease 0.48s;
+    transform 0.64s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.22s ease 0.38s;
 }
 
 .loading-screen[data-phase="moving"][data-has-target="false"] .loading-screen__mover {
