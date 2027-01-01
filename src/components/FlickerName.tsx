@@ -2,6 +2,23 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import {
+  PRELOAD_CONCURRENCY,
+  applyLoaded,
+  buildSlots,
+  getLoaderHandoff,
+  letterIndices,
+  preferSlowNetwork,
+  preloadPool,
+  readFlickHeightPx,
+  remainingUrls,
+  shuffled,
+  subscribeLoaderHandoff,
+  swapSlotAt,
+  wasLoaderSkipped,
+  type FlickerSlot,
+  type SettledGlyphs,
+} from "@/lib/letter-flicker";
+import {
   extraVariantUrls,
   firstVariantUrls,
   type LetterVariantMap,
@@ -17,250 +34,6 @@ type Props = {
   tickMs?: number;
 };
 
-type Slot = {
-  char: string;
-  key: string;
-  /** Every known variant for this character. */
-  catalog: string[];
-  /** Variants that have loaded (or timed out as unusable). */
-  urls: string[];
-  /** Index into urls; -1 = plain text fallback */
-  active: number;
-  /** Exit/enter lean in degrees (sign flips the tilt). */
-  rot: number;
-  /** Per-letter transition length (seconds). */
-  dur: number;
-  /** Display width of the active glyph (px); animated via CSS. */
-  width: number | null;
-};
-
-/** Give up on a single glyph so a hung request cannot stall the name. */
-const PRELOAD_TIMEOUT_MS = 6000;
-/** Parallel downloads after the first visible wave. */
-const PRELOAD_CONCURRENCY = 3;
-
-function pickIndex(len: number, avoid: number): number {
-  if (len <= 1) return 0;
-  let next = Math.floor(Math.random() * len);
-  let guard = 0;
-  while (next === avoid && guard++ < 8) {
-    next = Math.floor(Math.random() * len);
-  }
-  return next;
-}
-
-function pickRot(avoid = 0): number {
-  const mag = 16 + Math.random() * 10; // 16–26deg
-  const next = Math.random() < 0.5 ? -mag : mag;
-  return Math.sign(next) === Math.sign(avoid) ? -next : next;
-}
-
-function pickDur(): number {
-  return 0.4 + Math.random() * 0.28; // 0.40–0.68s
-}
-
-function glyphWidth(
-  src: string,
-  widths: Map<string, number>,
-): number | null {
-  return widths.get(src) ?? null;
-}
-
-function swapSlotAt(
-  slots: Slot[],
-  index: number,
-  widths: Map<string, number>,
-): Slot[] {
-  return slots.map((slot, i) => {
-    if (i !== index || slot.urls.length < 2) return slot;
-    const active = pickIndex(slot.urls.length, slot.active);
-    const src = slot.urls[active];
-    return {
-      ...slot,
-      active,
-      rot: pickRot(slot.rot),
-      dur: pickDur(),
-      width: glyphWidth(src, widths) ?? slot.width,
-    };
-  });
-}
-
-function letterIndices(slots: Slot[]): number[] {
-  const out: number[] = [];
-  slots.forEach((slot, i) => {
-    if (slot.urls.length >= 2) out.push(i);
-  });
-  return out;
-}
-
-/** Fisher–Yates shuffle. */
-function shuffled<T>(items: T[]): T[] {
-  const arr = [...items];
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [arr[i], arr[j]] = [arr[j], arr[i]];
-  }
-  return arr;
-}
-
-/** First glyph is in the HTML so the browser starts it during parse. */
-function buildSlots(text: string, variants: LetterVariantMap): Slot[] {
-  return Array.from(text).map((char, i) => {
-    const key = char.toLowerCase();
-    const catalog =
-      char === " " || !variants[key]?.length ? [] : variants[key];
-    const first = catalog[0];
-    return {
-      char,
-      key: `${i}-${char}`,
-      catalog,
-      urls: first ? [first] : [],
-      active: first ? 0 : -1,
-      rot: i % 2 === 0 ? -18 : 18,
-      dur: 0.52,
-      width: null,
-    };
-  });
-}
-
-function applyLoaded(
-  slots: Slot[],
-  loaded: Map<string, number>,
-): Slot[] {
-  return slots.map((slot) => {
-    const extras = slot.catalog.filter(
-      (src) => loaded.has(src) && !slot.urls.includes(src),
-    );
-    if (!extras.length) {
-      const current = slot.urls[slot.active];
-      return current && loaded.has(current)
-        ? { ...slot, width: loaded.get(current) ?? slot.width }
-        : slot;
-    }
-    const urls = [...slot.urls, ...extras];
-    const prevSrc = slot.urls[slot.active] ?? urls[0];
-    const active = Math.max(0, urls.indexOf(prevSrc));
-    const src = urls[active] ?? urls[0];
-    return {
-      ...slot,
-      urls,
-      active,
-      width: loaded.get(src) ?? slot.width,
-    };
-  });
-}
-
-function remainingUrls(
-  text: string,
-  variants: LetterVariantMap,
-  loaded: Map<string, number>,
-): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const char of text) {
-    const urls = variants[char.toLowerCase()];
-    if (!urls) continue;
-    for (const src of urls) {
-      if (loaded.has(src) || seen.has(src)) continue;
-      seen.add(src);
-      out.push(src);
-    }
-  }
-  return out;
-}
-
-function preferSlowNetwork(): boolean {
-  const conn = (
-    navigator as Navigator & {
-      connection?: { saveData?: boolean; effectiveType?: string };
-    }
-  ).connection;
-  if (!conn) return false;
-  return (
-    Boolean(conn.saveData) ||
-    conn.effectiveType === "slow-2g" ||
-    conn.effectiveType === "2g"
-  );
-}
-
-/** Load, decode, and record display width at the given glyph height. */
-function preloadMeasured(
-  src: string,
-  heightPx: number,
-  timeoutMs = PRELOAD_TIMEOUT_MS,
-): Promise<{ src: string; width: number; ok: boolean }> {
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.decoding = "async";
-    let settled = false;
-
-    const done = (ok: boolean, width: number) => {
-      if (settled) return;
-      settled = true;
-      window.clearTimeout(timer);
-      resolve({ src, width, ok });
-    };
-
-    const timer = window.setTimeout(
-      () => done(false, heightPx),
-      timeoutMs,
-    );
-
-    const finish = () => {
-      const ratio =
-        img.naturalHeight > 0 ? img.naturalWidth / img.naturalHeight : 1;
-      done(img.naturalWidth > 0, heightPx * ratio);
-    };
-
-    img.onload = () => {
-      if (typeof img.decode === "function") {
-        img.decode().then(finish).catch(finish);
-      } else {
-        finish();
-      }
-    };
-    img.onerror = () => done(false, heightPx);
-    img.src = src;
-  });
-}
-
-async function preloadPool(
-  srcs: string[],
-  heightPx: number,
-  concurrency: number,
-  onEach?: (result: { src: string; width: number; ok: boolean }) => void,
-): Promise<{ src: string; width: number; ok: boolean }[]> {
-  const results: { src: string; width: number; ok: boolean }[] = [];
-  let cursor = 0;
-
-  async function worker() {
-    while (cursor < srcs.length) {
-      const index = cursor++;
-      const result = await preloadMeasured(srcs[index], heightPx);
-      results[index] = result;
-      onEach?.(result);
-    }
-  }
-
-  const workers = Array.from(
-    { length: Math.min(concurrency, srcs.length) },
-    () => worker(),
-  );
-  await Promise.all(workers);
-  return results;
-}
-
-function readFlickHeightPx(): number {
-  if (typeof document === "undefined") return 50;
-  const probe = document.createElement("div");
-  probe.style.cssText =
-    "position:absolute;visibility:hidden;height:var(--flick-size);pointer-events:none";
-  document.body.appendChild(probe);
-  const h = probe.getBoundingClientRect().height || 50;
-  probe.remove();
-  return h;
-}
-
 /**
  * Name as stacked per-letter images. Intro and hover swaps stagger each letter
  * on its own random timeline; slot width eases between glyph sizes.
@@ -274,11 +47,15 @@ export default function FlickerName({
   durationMs = 2000,
   tickMs = 500,
 }: Props) {
-  const [slots, setSlots] = useState<Slot[]>(() => buildSlots(text, variants));
+  const [slots, setSlots] = useState<FlickerSlot[]>(() =>
+    buildSlots(text, variants),
+  );
   const [fitScale, setFitScale] = useState(1);
   const [shellHeight, setShellHeight] = useState<number | null>(null);
+  const [isSyncing, setIsSyncing] = useState(false);
   const reduceMotion = useRef(false);
   const interacted = useRef(false);
+  const handledByLoader = useRef(false);
   const timers = useRef<number[]>([]);
   const widthsRef = useRef<Map<string, number>>(new Map());
   const heightPxRef = useRef(50);
@@ -314,6 +91,53 @@ export default function FlickerName({
       }),
     );
   }
+
+  // Adopt the loader's final settled glyphs so the handoff is pixel-exact.
+  useEffect(() => {
+    const adopt = (settled: SettledGlyphs | null) => {
+      if (!settled || settled.text !== text || interacted.current) return;
+      handledByLoader.current = true;
+      for (const [src, width] of Object.entries(settled.widths)) {
+        widthsRef.current.set(src, width);
+      }
+      setIsSyncing(true);
+      setSlots((prev) =>
+        prev.map((slot, i) => {
+          const targetSrc = settled.activeSrcs[i];
+          const extraUrls = slot.catalog.filter(
+            (src) => src in settled.widths && !slot.urls.includes(src),
+          );
+          const urls = extraUrls.length
+            ? [...slot.urls, ...extraUrls]
+            : [...slot.urls];
+          if (targetSrc && !urls.includes(targetSrc)) {
+            urls.push(targetSrc);
+          }
+          const active = targetSrc
+            ? Math.max(0, urls.indexOf(targetSrc))
+            : slot.active;
+          const activeSrc = active >= 0 ? urls[active] : undefined;
+          return {
+            ...slot,
+            urls,
+            active,
+            width:
+              (activeSrc ? settled.widths[activeSrc] : undefined) ?? slot.width,
+          };
+        }),
+      );
+    };
+
+    adopt(getLoaderHandoff());
+    return subscribeLoaderHandoff(() => adopt(getLoaderHandoff()));
+  }, [text]);
+
+  // Re-enable CSS transitions once the loader has finished handing off.
+  useEffect(() => {
+    if (!loaderReady || !isSyncing) return;
+    const raf = window.requestAnimationFrame(() => setIsSyncing(false));
+    return () => window.cancelAnimationFrame(raf);
+  }, [loaderReady, isSyncing]);
 
   // Widths come from the visible glyphs themselves. Cached images are often
   // already complete, so the load event never fires and a skipped intro
@@ -380,7 +204,15 @@ export default function FlickerName({
   }, [text, variants]);
 
   useEffect(() => {
-    if (!loaderReady || reduceMotion.current || interacted.current) return;
+    if (
+      !loaderReady ||
+      reduceMotion.current ||
+      interacted.current ||
+      handledByLoader.current ||
+      wasLoaderSkipped()
+    ) {
+      return;
+    }
 
     let alive = true;
     const started = performance.now();
@@ -466,6 +298,7 @@ export default function FlickerName({
     queueRemainingVariants();
     if (reduceMotion.current) return;
     interacted.current = true;
+    setIsSyncing(false);
     clearTimers();
 
     const order = shuffled(letterIndices(slots));
@@ -480,7 +313,7 @@ export default function FlickerName({
   return (
     <h1
       ref={hostRef}
-      className="flicker-name is-ready"
+      className={isSyncing ? "flicker-name is-ready is-syncing" : "flicker-name is-ready"}
       aria-label={text}
     >
       <span className="sr-only">{text}</span>
@@ -522,6 +355,7 @@ export default function FlickerName({
                   }
                 >
                   {slot.urls.map((src, i) => (
+                    // eslint-disable-next-line @next/next/no-img-element
                     <img
                       key={src}
                       className={
