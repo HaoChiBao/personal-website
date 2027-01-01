@@ -35,27 +35,29 @@ type Props = {
 
 /** Max wait for the initial wave of 1 glyph per letter before revealing. */
 const FIRST_WAVE_CAP_MS = 900;
-/** Left-to-right stagger between letters appearing on entrance (ms). */
-const ENTRANCE_STEP_MS = 30;
+/** Brief blank beat before the first letter appears (ms). */
+const ENTRANCE_START_MS = 180;
+/** Left-to-right stagger between letters appearing sequentially (ms). */
+const ENTRANCE_STEP_MS = 110;
 /** When the first letter starts its continuous transformation cascade (ms). */
-const CASCADE_START_MS = 250;
+const CASCADE_START_MS = 580;
 /** Delay before each next letter joins the continuous cascade (ms). */
-const CASCADE_STEP_MS = 115;
+const CASCADE_STEP_MS = 125;
 /** Base cutoff when the first letter finishes swapping. */
-const CASCADE_END_MS = 1750;
+const CASCADE_END_MS = 2350;
 /** Gentle left-to-right ripple as letters finish swapping (ms per letter). */
-const SETTLE_STEP_MS = 20;
+const SETTLE_STEP_MS = 35;
 /** Per-letter continuous swap cadence (ms). */
-const SWAP_INTERVAL_MIN_MS = 230;
-const SWAP_INTERVAL_SPREAD_MS = 70;
+const SWAP_INTERVAL_MIN_MS = 380;
+const SWAP_INTERVAL_SPREAD_MS = 100;
 /** Let the last glyph transition settle before lifting off to the header. */
-const HOLD_SETTLED_MS = 480;
+const HOLD_SETTLED_MS = 640;
 /** Upward glide duration (keep in sync with globals.css). */
-const TRANSLATE_MS = 640;
+const TRANSLATE_MS = 680;
 /** Fallback dissolve duration for skip / reduced-motion / timeout. */
 const DISSOLVE_MS = 350;
 /** Hard cap so a stalled network cannot pin the overlay forever. */
-const MAX_WAIT_MS = 7000;
+const MAX_WAIT_MS = 8500;
 /** Responsive width bounds (px) for the centered loading wordmark. */
 const LOADER_MIN_WIDTH_PX = 300;
 const LOADER_MAX_WIDTH_PX = 680;
@@ -432,9 +434,9 @@ export default function LoadingScreen({ text, variants }: Props) {
         char !== " " ? i : -1,
       ).filter((i) => i >= 0);
 
-      // Entrance cascade: letters appear left-to-right from first to last.
+      // Entrance cascade: start with no letters visible, then reveal left-to-right sequentially.
       nonSpaceIndices.forEach((idx, rank) => {
-        const delay = rank * ENTRANCE_STEP_MS;
+        const delay = ENTRANCE_START_MS + rank * ENTRANCE_STEP_MS;
         schedule(delay, () => {
           if (cancelled || finishedRef.current) return;
           updateSlots((prev) =>
@@ -445,7 +447,7 @@ export default function LoadingScreen({ text, variants }: Props) {
                 ...slot,
                 active: 0,
                 rot: pickRot(slot.rot),
-                dur: pickDur(0.28, 0.12),
+                dur: pickDur(0.42, 0.14),
                 width: widthsRef.current.get(src) ?? slot.width,
               };
             }),
@@ -466,7 +468,7 @@ export default function LoadingScreen({ text, variants }: Props) {
           schedule(swapAt, () => {
             if (cancelled || finishedRef.current) return;
             updateSlots((prev) =>
-              swapSlotAt(prev, idx, widthsRef.current, [0.28, 0.14]),
+              swapSlotAt(prev, idx, widthsRef.current, [0.44, 0.16]),
             );
           });
           t += SWAP_INTERVAL_MIN_MS + Math.random() * SWAP_INTERVAL_SPREAD_MS;
